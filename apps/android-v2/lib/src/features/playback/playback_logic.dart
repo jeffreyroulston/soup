@@ -232,3 +232,13 @@ String episodeCodeOf(CatalogItem item) {
   if (e != null) return 'Episode $e';
   return '';
 }
+
+/// How far one D-pad seek step moves after the key has been held for [held]:
+/// 10 s for taps and short holds, rising to a minute per step on long ones.
+Duration seekStepFor(Duration held) {
+  final ms = held.inMilliseconds;
+  if (ms < 1000) return const Duration(seconds: 10);
+  if (ms < 2500) return const Duration(seconds: 20);
+  if (ms < 4500) return const Duration(seconds: 30);
+  return const Duration(seconds: 60);
+}

@@ -77,6 +77,26 @@ void main() {
     expect(uri.queryParameters['MediaSourceId'], 's');
   });
 
+  test('seek steps grow the longer the D-pad is held', () {
+    expect(seekStepFor(Duration.zero), const Duration(seconds: 10));
+    expect(
+      seekStepFor(const Duration(milliseconds: 999)),
+      const Duration(seconds: 10),
+    );
+    expect(
+      seekStepFor(const Duration(seconds: 1)),
+      const Duration(seconds: 20),
+    );
+    expect(
+      seekStepFor(const Duration(milliseconds: 2500)),
+      const Duration(seconds: 30),
+    );
+    expect(
+      seekStepFor(const Duration(seconds: 10)),
+      const Duration(seconds: 60),
+    );
+  });
+
   test('formatTime', () {
     expect(formatTime(const Duration(seconds: 75)), '01:15');
     expect(

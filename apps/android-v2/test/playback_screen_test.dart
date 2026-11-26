@@ -12,6 +12,7 @@ import 'package:soup_v2/src/data/mock_catalog.dart';
 import 'package:soup_v2/src/data/models.dart';
 import 'package:soup_v2/src/data/playback_prefs.dart';
 import 'package:soup_v2/src/form_factor.dart';
+import 'package:soup_v2/src/features/item/item_screen.dart';
 import 'package:soup_v2/src/features/playback/playback_screen.dart';
 import 'package:soup_v2/src/features/playback/speed_controller.dart';
 import 'package:soup_v2/src/ui/soup_focus_policy.dart';
@@ -59,6 +60,7 @@ Future<void> _pumpPlayer(
   List<http.Request>? log,
   bool touch = false,
   bool reveal = true,
+  bool exitToEpisode = false,
 }) async {
   // Touch: a landscape phone (844×390 logical).
   tester.view.physicalSize = touch
@@ -95,6 +97,7 @@ Future<void> _pumpPlayer(
                     startTicks: startTicks,
                     audioIndex: audioIndex,
                     controllerFactory: factory,
+                    exitToEpisode: exitToEpisode,
                   ),
                 ),
               ),
@@ -494,6 +497,36 @@ void main() {
     expect(find.byType(PlaybackScreen), findsNothing);
   });
 
+  testWidgets('leaving an episode lands on its page, not the opener', (
+    tester,
+  ) async {
+    final factory = FakeFactory();
+    await _pumpPlayer(
+      tester,
+      factory: factory,
+      item: const CatalogItem(
+        id: 's2-s1e3',
+        name: 'Episode title 3',
+        type: 'Episode',
+        seriesId: 's2',
+      ),
+      exitToEpisode: true,
+    );
+    // The item page is laid out for a TV-sized screen.
+    tester.view.physicalSize = const Size(1440, 810);
+    await _back(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PlaybackScreen), findsNothing);
+    expect(
+      tester.widget<ItemScreen>(find.byType(ItemScreen)).itemId,
+      's2-s1e3',
+    );
+    // Back from the episode page returns to whatever opened the player.
+    await _back(tester);
+    expect(find.byType(ItemScreen), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets(
     'settings panel: speed, subtitle switch swaps VTT in place; Back closes then exits',
     (tester) async {
@@ -831,7 +864,36 @@ void _trickplayTests() {
     await tester.pump();
     expect(c.seeks, isEmpty);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(c.seeks, [from + const Duration(seconds: 210)]);
+    // 20 steps of 10 s, then the repeat at the 1 s mark steps 20 s.
+    expect(c.seeks, [from + const Duration(seconds: 220)]);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('TV: a long hold speeds up the seek; a fresh tap is 10 s again', (
+    tester,
+  ) async {
+    final factory = FakeFactory();
+    await _pumpPlayer(tester, factory: factory, item: _withTrickplay);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 300));
+    final c = factory.controllers.single;
+    final from = c.value.position;
+    c.seeks.clear();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 500));
+    // 0–1 s: 20 × 10 s; 1–2.5 s: 30 × 20 s; 2.5–3 s: 11 × 30 s.
+    final held = from + const Duration(seconds: 200 + 600 + 330);
+    expect(c.seeks, [held]);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(c.seeks.last, held + const Duration(seconds: 10));
     await tester.pump(const Duration(seconds: 5));
   });
 

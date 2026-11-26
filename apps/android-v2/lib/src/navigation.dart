@@ -100,7 +100,11 @@ void openItem(BuildContext context, CatalogItem item) {
 }
 
 void openItemId(BuildContext context, String id) =>
-    Navigator.of(context).push(_route<void>(context, ItemScreen(itemId: id)));
+    Navigator.of(context).push(itemRoute(context, id));
+
+/// [id]'s detail page as a route, for callers that place it themselves.
+Route<void> itemRoute(BuildContext context, String id) =>
+    _route<void>(context, ItemScreen(itemId: id));
 
 /// Swaps this detail page for [item]'s: stepping through episodes with
 /// Previous/Next shouldn't stack a page per step for Back to unwind.
@@ -123,6 +127,9 @@ Future<void> openWatch(
   int? maxBitrate,
 }) {
   final resume = !fromStart && item.playbackPositionTicks >= 100000000;
+  // Leaving an episode lands on its page; note when that page is the one
+  // underneath, so the player can simply pop back to it.
+  final below = context.findAncestorWidgetOfExactType<ItemScreen>()?.itemId;
   return Navigator.of(context).push(
     _route<void>(
       context,
@@ -133,6 +140,8 @@ Future<void> openWatch(
         audioIndex: audioIndex,
         subtitleIndex: subtitleIndex,
         maxBitrate: maxBitrate,
+        exitToEpisode: true,
+        episodePageBelow: below == item.id ? below : null,
       ),
     ),
   );

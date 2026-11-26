@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -9,6 +10,7 @@ import '../../app_scope.dart';
 import '../../data/playback_prefs.dart';
 import '../../data/models.dart';
 import '../../form_factor.dart';
+import '../../navigation.dart';
 import '../../platform.dart';
 import '../../ui/theme/soup_tokens.dart';
 import '../../ui/widgets/glass.dart';
@@ -43,6 +45,8 @@ class PlaybackScreen extends StatefulWidget {
     this.subtitleIndex,
     this.maxBitrate,
     this.controllerFactory = const SpeedVideoControllerFactory(),
+    this.exitToEpisode = false,
+    this.episodePageBelow,
     super.key,
   });
 
@@ -52,6 +56,14 @@ class PlaybackScreen extends StatefulWidget {
   final int? subtitleIndex;
   final int? maxBitrate;
   final SoupVideoControllerFactory controllerFactory;
+
+  /// Leaving an episode lands on that episode's page rather than whatever
+  /// opened the player (Home, the series page, an earlier episode's page).
+  final bool exitToEpisode;
+
+  /// The id of the episode page under the player, if it was opened from one.
+  /// Kept across Next/episode-picker hops so exiting can swap that page out.
+  final String? episodePageBelow;
 
   /// A route that carries [scope] so the player can find its dependencies.
   static Route<void> route(
@@ -63,22 +75,20 @@ class PlaybackScreen extends StatefulWidget {
     int? maxBitrate,
     SoupVideoControllerFactory controllerFactory =
         const SpeedVideoControllerFactory(),
+    bool exitToEpisode = false,
+    String? episodePageBelow,
   }) => PageRouteBuilder<void>(
     opaque: true,
-    pageBuilder: (_, _, _) => SoupScope(
-      catalog: scope.catalog,
-      prefs: scope.prefs,
-      api: scope.api,
-      session: scope.session,
-      userLabel: scope.userLabel,
-      onSignOut: scope.onSignOut,
-      child: PlaybackScreen(
+    pageBuilder: (_, _, _) => scope.rewrap(
+      PlaybackScreen(
         item: item,
         startTicks: startTicks,
         audioIndex: audioIndex,
         subtitleIndex: subtitleIndex,
         maxBitrate: maxBitrate,
         controllerFactory: controllerFactory,
+        exitToEpisode: exitToEpisode,
+        episodePageBelow: episodePageBelow,
       ),
     ),
     transitionsBuilder: (_, animation, _, child) =>
@@ -151,6 +161,11 @@ class _PlaybackScreenState extends State<PlaybackScreen>
 
   // seeking / reporting
   Duration? _pendingSeek;
+
+  // D-pad hold acceleration (see [_stepSeek]).
+  DateTime? _holdStart;
+  DateTime? _stepAt;
+  int _stepDirection = 0;
   Timer? _seekTimer;
   bool _seeking = false;
   Duration _lastReported = Duration.zero;
@@ -719,6 +734,8 @@ class _PlaybackScreenState extends State<PlaybackScreen>
         episode,
         startTicks: resume ? episode.playbackPositionTicks : 0,
         controllerFactory: widget.controllerFactory,
+        exitToEpisode: widget.exitToEpisode,
+        episodePageBelow: widget.episodePageBelow,
       ),
     );
   }
@@ -726,7 +743,25 @@ class _PlaybackScreenState extends State<PlaybackScreen>
   void _exit() {
     if (!mounted) return;
     _silence();
-    Navigator.of(context).pop();
+    final nav = Navigator.of(context);
+    final item = widget.item;
+    final below = widget.episodePageBelow;
+    if (!widget.exitToEpisode || item.type != 'Episode' || below == item.id) {
+      nav.pop();
+      return;
+    }
+    final page = itemRoute(context, item.id);
+    if (below != null) {
+      // Started on another episode's page (autoplay or the picker moved on):
+      // swap that page for this episode's so Back doesn't revisit it.
+      nav.replaceRouteBelow(
+        anchorRoute: ModalRoute.of(context)!,
+        newRoute: page,
+      );
+      nav.pop();
+    } else {
+      nav.pushReplacement(page);
+    }
   }
 
   /// Stops sound the moment the player is left: the controller is only
@@ -776,6 +811,25 @@ class _PlaybackScreenState extends State<PlaybackScreen>
       () => unawaited(_report(paused: !c.value.playing)),
     );
     _restartHide();
+  }
+
+  /// One D-pad step back (-1) or forward (1). Holding the key steps further
+  /// each time, so a long hold crosses a film in seconds while a tap still
+  /// nudges by 10 s.
+  void _stepSeek(int direction) {
+    final now = clock.now();
+    final last = _stepAt;
+    // Key repeats (and quick re-presses) in the same direction continue the
+    // hold; the gap allows for the delay before a held key starts repeating.
+    final held =
+        direction == _stepDirection &&
+        last != null &&
+        now.difference(last) < const Duration(milliseconds: 600);
+    if (!held) _holdStart = now;
+    _stepDirection = direction;
+    _stepAt = now;
+    final step = seekStepFor(now.difference(_holdStart ?? now));
+    _seekBy(step * direction);
   }
 
   /// Seeks the player to [_pendingSeek], one seek at a time: a burst of
@@ -1210,12 +1264,12 @@ class _PlaybackScreenState extends State<PlaybackScreen>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
-      _seekBy(const Duration(seconds: -10));
+      _stepSeek(-1);
       _showChrome(focus: _seekFocus);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
-      _seekBy(const Duration(seconds: 10));
+      _stepSeek(1);
       _showChrome(focus: _seekFocus);
       return KeyEventResult.handled;
     }
@@ -1908,7 +1962,7 @@ class _PlaybackScreenState extends State<PlaybackScreen>
                     position: position,
                     duration: v.duration,
                     chapterFractions: fractions,
-                    onSeekBy: _seekBy,
+                    onStep: _stepSeek,
                     onScrub: _touch ? _onScrub : null,
                     onScrubEnd: _touch ? _onScrubEnd : null,
                   ),

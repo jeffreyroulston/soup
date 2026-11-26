@@ -57,6 +57,7 @@ dependencies:
       url: https://github.com/lg-flutter-webos/plugins.git
       path: packages/video_player
       ref: 3a742bb86b04e261044f0864f9b1f71acf0bbad3
+  clock: ^1.1.2
 
 dependency_overrides:
   # flutter_secure_storage_webos still asks for the 1.x interface, but it

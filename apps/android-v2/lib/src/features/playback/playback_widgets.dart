@@ -124,7 +124,7 @@ class SeekBar extends StatelessWidget {
     required this.position,
     required this.duration,
     required this.chapterFractions,
-    required this.onSeekBy,
+    required this.onStep,
     this.focusNode,
     this.onScrub,
     this.onScrubEnd,
@@ -134,7 +134,10 @@ class SeekBar extends StatelessWidget {
   final Duration position;
   final Duration duration;
   final List<double> chapterFractions;
-  final void Function(Duration delta) onSeekBy;
+
+  /// A D-pad press or key repeat: -1 back, 1 forward. The player sizes the
+  /// step, growing it the longer the key is held.
+  final ValueChanged<int> onStep;
   final FocusNode? focusNode;
   final ValueChanged<Duration>? onScrub;
   final VoidCallback? onScrubEnd;
@@ -155,11 +158,11 @@ class SeekBar extends StatelessWidget {
           return KeyEventResult.ignored;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-          onSeekBy(const Duration(seconds: -10));
+          onStep(-1);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-          onSeekBy(const Duration(seconds: 10));
+          onStep(1);
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;

@@ -9,6 +9,7 @@ import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const RELEASES = 'https://github.com/jeffreyroulston/soup/releases/latest/download';
@@ -34,6 +35,9 @@ const aresRoot = dirname(
   createRequire(import.meta.url).resolve('@webos-tools/cli/package.json'),
 );
 
+// Restores `util` helpers that Node 23 removed and the ares tools still use.
+const NODE_COMPAT = fileURLToPath(new URL('./node-compat.cjs', import.meta.url));
+
 class UserError extends Error {}
 
 /** Runs an ares tool and returns its output, without throwing on failure. */
@@ -41,7 +45,7 @@ function ares(tool, args, { timeoutMs = 120_000, inherit = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [join(aresRoot, 'bin', `${tool}.js`), ...args],
+      ['--require', NODE_COMPAT, join(aresRoot, 'bin', `${tool}.js`), ...args],
       { stdio: inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'], timeout: timeoutMs },
     );
     let output = '';

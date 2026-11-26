@@ -288,16 +288,29 @@ class _PlaybackScreenState extends State<PlaybackScreen>
       0 => null,
       final cap => cap,
     };
+    // Explicit picks, else the tracks last picked for this show, else the
+    // language settings.
     if (widget.audioIndex != null) {
       _audioIndex = widget.audioIndex;
     } else {
-      final wanted = preferredAudioStream(_item, prefs.audioLanguage);
+      final remembered = rememberedStreamIndex(
+        _item,
+        StreamKind.audio,
+        prefs.rememberedTrack(_item, StreamKind.audio),
+      );
+      final wanted =
+          remembered ?? preferredAudioStream(_item, prefs.audioLanguage)?.index;
       final fallback = defaultAudioStream(_item);
-      if (wanted != null && wanted.index != fallback?.index) {
-        _audioIndex = wanted.index;
+      if (wanted != null && wanted != fallback?.index) {
+        _audioIndex = wanted;
       }
     }
-    final int? subtitleIndex = switch (widget.subtitleIndex) {
+    final int? subtitleIndex = switch (widget.subtitleIndex ??
+        rememberedStreamIndex(
+          _item,
+          StreamKind.subtitle,
+          prefs.rememberedTrack(_item, StreamKind.subtitle),
+        )) {
       -1 => null,
       final int index => index,
       null => preferredSubtitleStream(_item, prefs.subtitleLanguage)?.index,
@@ -992,6 +1005,15 @@ class _PlaybackScreenState extends State<PlaybackScreen>
   void _setSubtitle(JellyfinSubtitleTrack? track) {
     if (track == _subtitle) return;
     _subtitle = track;
+    final stream = track == null
+        ? null
+        : _item
+              .streamsOf(StreamKind.subtitle)
+              .where((s) => s.index == track.index)
+              .firstOrNull;
+    if (track == null || stream != null) {
+      unawaited(_scope.prefs.rememberTrack(_item, StreamKind.subtitle, stream));
+    }
     _closePanel();
     final controller = _c;
     // Subtitles are a caption overlay on the same stream, so a live player
@@ -1030,6 +1052,7 @@ class _PlaybackScreenState extends State<PlaybackScreen>
     final next = stream.index == def?.index ? null : stream.index;
     if (next == _audioIndex) return;
     _audioIndex = next;
+    unawaited(_scope.prefs.rememberTrack(_item, StreamKind.audio, stream));
     _closePanel();
     unawaited(_reload());
   }

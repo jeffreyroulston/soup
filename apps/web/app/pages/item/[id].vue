@@ -7,6 +7,7 @@ definePageMeta({ middleware: 'auth', layout: 'app' })
 
 const route = useRoute()
 const { prefs } = usePlaybackPrefs()
+const { remembered, remember } = useTrackMemory()
 const { imageUrl, personImageUrl } = useJellyfin()
 const queries = useJellyfinQueries()
 const favoriteMutation = useFavoriteMutation()
@@ -169,13 +170,18 @@ watch(itemId, () => {
   logoFailed.value = false
 })
 
-// Pickers open on the tracks Settings prefers, falling back to the file's defaults.
+// Pickers open on the tracks last picked for this show, else the ones Settings prefers,
+// falling back to the file's defaults.
 watch(() => item.value?.id, () => {
   const value = item.value
+  const audio = value ? remembered(value, 'Audio') : null
+  const subtitle = value ? remembered(value, 'Subtitle') : null
   selectedAudio.value = value
-    ? (preferredAudioStream(value, prefs.value.audioLanguage) ?? defaultAudioStream(value))?.index ?? null
+    ? ((audio !== 'off' && audio) || (preferredAudioStream(value, prefs.value.audioLanguage) ?? defaultAudioStream(value)))?.index ?? null
     : null
-  selectedSubtitle.value = value ? preferredSubtitleStream(value, prefs.value.subtitleLanguage)?.index ?? null : null
+  selectedSubtitle.value = !value || subtitle === 'off'
+    ? null
+    : (subtitle ?? preferredSubtitleStream(value, prefs.value.subtitleLanguage))?.index ?? null
   selectedQuality.value = prefs.value.maxBitrate
 }, { immediate: true })
 
@@ -299,6 +305,17 @@ const trackStreams = computed(() => {
     subtitles: streams.filter(s => s.type === 'Subtitle'),
   }
 })
+
+/** Picks made here carry over to the rest of the show, like ones made in the player. */
+function pickAudio(index: number | null) {
+  const value = item.value
+  if (value) remember(value, 'Audio', trackStreams.value.audio.find(s => s.index === index) ?? null)
+}
+
+function pickSubtitle(index: number | null) {
+  const value = item.value
+  if (value) remember(value, 'Subtitle', trackStreams.value.subtitles.find(s => s.index === index) ?? null)
+}
 
 const trackChoice = computed<TrackChoice>(() => {
   const value = item.value
@@ -775,6 +792,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncRail))
               <TrackPickers
                 v-model:audio="selectedAudio"
                 v-model:subtitle="selectedSubtitle"
+                @update:audio="pickAudio"
+                @update:subtitle="pickSubtitle"
                 v-model:quality="selectedQuality"
                 :audio-streams="trackStreams.audio"
                 :subtitle-streams="trackStreams.subtitles"
@@ -849,6 +868,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncRail))
           <TrackPickers
             v-model:audio="selectedAudio"
             v-model:subtitle="selectedSubtitle"
+            @update:audio="pickAudio"
+            @update:subtitle="pickSubtitle"
             v-model:quality="selectedQuality"
             :audio-streams="trackStreams.audio"
             :subtitle-streams="trackStreams.subtitles"

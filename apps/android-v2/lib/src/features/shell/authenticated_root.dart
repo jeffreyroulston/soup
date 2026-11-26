@@ -98,6 +98,7 @@ class _AuthenticatedRootState extends State<AuthenticatedRoot> {
     }
     final catalog = JellyfinCatalog(api, session);
     _catalog = catalog;
+    _prefs.userId = session.userId;
     unawaited(_syncLanguages(api, session));
     return _Ready(api, session, catalog);
   }

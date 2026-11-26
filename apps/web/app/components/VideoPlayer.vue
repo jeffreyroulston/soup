@@ -39,6 +39,7 @@ const {
 } = usePlayback()
 const { subtitleTrackUrl, imageUrl, trickplayTileUrl, chapterImageUrl } = useJellyfin()
 const { prefs } = usePlaybackPrefs()
+const { remember } = useTrackMemory()
 
 type Panel = 'settings' | 'episodes' | 'chapters'
 
@@ -626,11 +627,13 @@ async function selectQuality(bitrate: number | null) {
 async function selectAudio(index: number) {
   if (audioIndex.value === index || switching.value) return
   audioIndex.value = index
+  remember(props.item, 'Audio', audioStreams.value.find(s => s.index === index) ?? null)
   await restartWithSelection()
 }
 
 async function selectSubtitle(stream: JellyfinMediaStream | null) {
   if (switching.value) return
+  remember(props.item, 'Subtitle', stream)
   const wasBurned = burnedSubtitleIndex.value
   if (!stream) {
     textSubtitleIndex.value = null

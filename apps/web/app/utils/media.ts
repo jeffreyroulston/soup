@@ -536,3 +536,57 @@ export function pickHeroItems(
   }
   return picks
 }
+
+/**
+ * A track the user picked by hand, remembered for the rest of the show (or the
+ * movie). Stream indexes differ between episodes, so later episodes match it by
+ * language and title instead; `index` -1 is subtitles off.
+ */
+export type RememberedTrack = {
+  itemId: string
+  index: number
+  language: string | null
+  title: string | null
+}
+
+export function rememberTrack(item: JellyfinItem, stream: JellyfinMediaStream | null): RememberedTrack {
+  return {
+    itemId: item.id,
+    index: stream?.index ?? -1,
+    language: stream?.language?.toLowerCase() || null,
+    title: stream?.displayTitle || null,
+  }
+}
+
+function canonicalLanguage(code: string | null | undefined): string | null {
+  const value = code?.toLowerCase()
+  if (!value) return null
+  return Object.entries(LANGUAGE_ALIASES).find(([, codes]) => codes.includes(value))?.[0] ?? value
+}
+
+/**
+ * `item`'s stream for a remembered pick: the same stream on the episode it was
+ * picked on, else the closest one in the same language (same title, then same
+ * index, then the file's default). Null when nothing fits, so the usual
+ * preferences apply; 'off' when subtitles were turned off.
+ */
+export function rememberedStream(
+  item: JellyfinItem,
+  type: 'Audio' | 'Subtitle',
+  memory: RememberedTrack | null | undefined,
+): JellyfinMediaStream | 'off' | null {
+  if (!memory) return null
+  if (memory.index < 0) return type === 'Subtitle' ? 'off' : null
+  const streams = (item.mediaStreams ?? []).filter(s => s.type === type)
+  if (memory.itemId === item.id) return streams.find(s => s.index === memory.index) ?? null
+  const language = canonicalLanguage(memory.language)
+  const candidates = streams.filter(s => canonicalLanguage(s.language) === language)
+  const score = (s: JellyfinMediaStream) =>
+    (memory.title && s.displayTitle === memory.title ? 4 : 0)
+    + (s.index === memory.index ? 2 : 0)
+    + (s.isDefault ? 1 : 0)
+  return candidates.reduce<JellyfinMediaStream | null>(
+    (best, s) => (best == null || score(s) > score(best) ? s : best),
+    null,
+  )
+}

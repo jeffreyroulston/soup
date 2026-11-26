@@ -14,6 +14,7 @@ const queryClient = useQueryClient()
 const queries = useJellyfinQueries()
 const { getPlaybackPlan, getHlsPlaybackPlan } = usePlayback()
 const { prefs } = usePlaybackPrefs()
+const { remembered } = useTrackMemory()
 
 const itemId = computed(() => String(route.params.id))
 const item = ref<JellyfinItem | null>(null)
@@ -39,18 +40,23 @@ const nextEpisode = computed(() => {
 })
 
 /**
- * Starts with the tracks and quality picked on the detail page, else the ones Settings prefers.
+ * Starts with the tracks and quality picked on the detail page, else the tracks last picked
+ * for this show, else the ones Settings prefers.
  * A non-default audio track, an image subtitle or a quality cap needs Jellyfin to
  * transcode; text subtitles load in the player.
  */
 async function loadPlan(value: JellyfinItem, startTicks: number): Promise<JellyfinPlaybackPlan> {
   const streams = value.mediaStreams ?? []
+  const rememberedAudio = remembered(value, 'Audio')
+  const rememberedSubtitle = remembered(value, 'Subtitle')
   const audio = tracks.audioStreamIndex !== undefined
     ? streams.find(s => s.type === 'Audio' && s.index === tracks.audioStreamIndex)
-    : preferredAudioStream(value, prefs.value.audioLanguage)
+    : (rememberedAudio !== 'off' && rememberedAudio) || preferredAudioStream(value, prefs.value.audioLanguage)
   const subtitle = tracks.subtitleStreamIndex !== undefined
     ? streams.find(s => s.type === 'Subtitle' && s.index === tracks.subtitleStreamIndex)
-    : preferredSubtitleStream(value, prefs.value.subtitleLanguage)
+    : rememberedSubtitle === 'off'
+      ? null
+      : rememberedSubtitle ?? preferredSubtitleStream(value, prefs.value.subtitleLanguage)
   initialSubtitleIndex.value = subtitle?.isTextSubtitle ? subtitle.index : null
   const audioIndex = audio && audio.index !== defaultAudioStream(value)?.index ? audio.index : null
   const burnedIndex = subtitle && !subtitle.isTextSubtitle ? subtitle.index : null

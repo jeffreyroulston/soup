@@ -145,17 +145,27 @@ class TrackPickers extends StatelessWidget {
   Widget build(BuildContext context) {
     final audioStreams = item.streamsOf(StreamKind.audio);
     final subs = item.streamsOf(StreamKind.subtitle);
-    // With nothing picked, show the tracks playback will actually use (the
-    // language settings, else the file's default), as the player resolves
-    // them.
+    // With nothing picked, show the tracks playback will actually use, as the
+    // player resolves them: the ones last picked for this show, else the
+    // language settings, else the file's default.
     final prefs = SoupScope.of(context).prefs;
     final audioValue =
         audio ??
+        rememberedStreamIndex(
+          item,
+          StreamKind.audio,
+          prefs.rememberedTrack(item, StreamKind.audio),
+        ) ??
         (preferredAudioStream(item, prefs.audioLanguage) ??
                 defaultAudioStream(item))
             ?.index;
     final subtitleValue =
         subtitle ??
+        rememberedStreamIndex(
+          item,
+          StreamKind.subtitle,
+          prefs.rememberedTrack(item, StreamKind.subtitle),
+        ) ??
         preferredSubtitleStream(item, prefs.subtitleLanguage)?.index ??
         -1;
     final qualities = qualityOptions(item);
@@ -174,7 +184,15 @@ class TrackPickers extends StatelessWidget {
             options: [
               for (final a in audioStreams) SelectOption(a.index, a.label),
             ],
-            onChanged: onAudio,
+            onChanged: (index) {
+              final stream = audioStreams
+                  .where((s) => s.index == index)
+                  .firstOrNull;
+              if (stream != null) {
+                prefs.rememberTrack(item, StreamKind.audio, stream);
+              }
+              onAudio(index);
+            },
           )
         else if (audioStreams.length == 1)
           _StaticPill(
@@ -191,7 +209,13 @@ class TrackPickers extends StatelessWidget {
               const SelectOption(-1, 'Subtitles off'),
               for (final s in subs) SelectOption(s.index, s.label),
             ],
-            onChanged: onSubtitle,
+            onChanged: (index) {
+              final stream = subs.where((s) => s.index == index).firstOrNull;
+              if (index == -1 || stream != null) {
+                prefs.rememberTrack(item, StreamKind.subtitle, stream);
+              }
+              onSubtitle(index);
+            },
           )
         else if (audioStreams.isNotEmpty)
           _StaticPill(

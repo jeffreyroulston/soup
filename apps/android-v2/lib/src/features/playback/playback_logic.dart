@@ -1,6 +1,7 @@
 import 'package:soup_core/soup_core.dart';
 
 import '../../data/models.dart';
+import '../../data/playback_prefs.dart';
 
 /// The soup_core item type [JellyfinApi] playback calls expect.
 JellyfinItem toJellyfinItem(CatalogItem i) => JellyfinItem(
@@ -54,6 +55,44 @@ MediaStreamInfo? preferredSubtitleStream(CatalogItem item, String? language) {
   return matches.where((s) => s.isTextSubtitle && s.isDefault).firstOrNull ??
       matches.where((s) => s.isTextSubtitle).firstOrNull ??
       matches.firstOrNull;
+}
+
+String? _canonicalLanguage(String? code) {
+  final value = code?.toLowerCase();
+  if (value == null || value.isEmpty) return null;
+  for (final MapEntry(:key, value: codes) in _languageAliases.entries) {
+    if (codes.contains(value)) return key;
+  }
+  return value;
+}
+
+/// [item]'s stream index for a remembered pick: the same stream on the
+/// episode it was picked on, else the closest one in the same language (same
+/// title, then same index, then the file's default). -1 = subtitles off; null
+/// when nothing fits, so the language settings apply. Mirrors web
+/// `rememberedStream` in utils/media.ts.
+int? rememberedStreamIndex(
+  CatalogItem item,
+  StreamKind kind,
+  RememberedTrack? memory,
+) {
+  if (memory == null) return null;
+  if (memory.index < 0) return kind == StreamKind.subtitle ? -1 : null;
+  final streams = item.streamsOf(kind);
+  if (memory.itemId == item.id) {
+    return streams.where((s) => s.index == memory.index).firstOrNull?.index;
+  }
+  final language = _canonicalLanguage(memory.language);
+  int score(MediaStreamInfo s) =>
+      (memory.title != null && s.displayTitle == memory.title ? 4 : 0) +
+      (s.index == memory.index ? 2 : 0) +
+      (s.isDefault ? 1 : 0);
+  MediaStreamInfo? best;
+  for (final s in streams) {
+    if (_canonicalLanguage(s.language) != language) continue;
+    if (best == null || score(s) > score(best)) best = s;
+  }
+  return best?.index;
 }
 
 // ── skip ranges (web utils/media.ts skipRanges) ────────────────────────────

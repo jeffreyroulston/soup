@@ -62,12 +62,21 @@ Future<void> main(List<String> arguments) async {
         '${sourceDirectory.path}/$name',
       ).copy('${buildSourceDirectory.path}/$name');
     }
-    final androidInterfaces = File.fromUri(
-      input.packageRoot.resolve('native/android_interfaces.go'),
+    // Soup's own exports (interface list, log directory); Go's file-name
+    // and build constraints pick the Android variants.
+    final nativeDirectory = Directory.fromUri(
+      input.packageRoot.resolve('native/'),
     );
-    await androidInterfaces.copy(
-      '${buildSourceDirectory.path}/android_interfaces.go',
-    );
+    final nativeSources = nativeDirectory
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.go'))
+        .toList();
+    for (final file in nativeSources) {
+      await file.copy(
+        '${buildSourceDirectory.path}/${file.uri.pathSegments.last}',
+      );
+    }
 
     final environment = <String, String>{
       ...Platform.environment,
@@ -122,7 +131,7 @@ Future<void> main(List<String> arguments) async {
           )
           .map((file) => file.uri),
     );
-    output.dependencies.add(androidInterfaces.uri);
+    output.dependencies.addAll(nativeSources.map((file) => file.uri));
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,

@@ -171,7 +171,8 @@ Tailscale setup and the access rules to add to your tailnet.
 
 Your friend runs their own Jellyfin and plugin, and signs in through your Soup
 Identity. These steps cover an LG TV on the same home network as their server.
-The TV app can't use Tailscale on webOS, so it connects to their server directly.
+The TV app connects to their server directly here; for a server elsewhere, it
+joins a tailnet on webOS just as it does on Android.
 
 **You**
 

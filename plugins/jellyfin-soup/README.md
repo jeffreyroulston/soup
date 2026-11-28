@@ -49,8 +49,10 @@ After [installing the plugin](#install-from-the-plugin-repository):
 2. Enter the settings they sent you. Keep each value exactly as sent.
 3. Set **Jellyfin base URL** to the address your TV can reach, such as
    `http://192.168.1.50:8096`.
-4. Leave the Tailscale fields blank if guests watch on LG TVs: the webOS app can't
-   use Tailscale, so it connects to the base URL directly.
+4. Leave the Tailscale fields blank if guests' TVs are on the same network as
+   Jellyfin: the TV app then connects to the base URL directly. Fill them in
+   (see [Configure](#configure)) for guests elsewhere; Android TV and webOS
+   both join the tailnet.
 5. Save → top right **Invites** → **Register server**, then invite each person by
    Google email.
 

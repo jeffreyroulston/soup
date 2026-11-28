@@ -613,6 +613,13 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
+  soup_tailscale_webos:
+    dependency: "direct main"
+    description:
+      path: "../../packages/soup_tailscale_webos"
+      relative: true
+    source: path
+    version: "0.0.1"
   source_span:
     dependency: transitive
     description:

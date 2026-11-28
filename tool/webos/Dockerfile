@@ -63,4 +63,18 @@ RUN apt-get update && apt-get install -y iputils-ping \
     && rm -rf /var/lib/apt/lists/*
 USER soup
 
+# Go cross-compiles libtailscale for the TV (`task v2:webos:tailscale`);
+# keep it on third_party/libtailscale's go.mod version. Its module and build
+# caches live in the soup-webos-go volume mounted at /home/soup/go.
+ARG GO_VERSION=1.25.5
+USER root
+RUN curl -fsSL https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
+      | tar -C /usr/local -xz
+USER soup
+ENV PATH=/usr/local/go/bin:$PATH \
+    GOTOOLCHAIN=local \
+    GOPATH=/home/soup/go \
+    GOCACHE=/home/soup/go/cache
+RUN mkdir -p /home/soup/go && go version
+
 WORKDIR /soup/apps/android-v2

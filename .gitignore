@@ -17,3 +17,6 @@
 # Release artifacts (tool/release/release.sh)
 /dist/
 /tool/soup-install/node_modules/
+
+# Task fingerprints for `sources:` (v2:webos:tailscale)
+.task/

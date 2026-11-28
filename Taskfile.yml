@@ -288,9 +288,13 @@ tasks:
         --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g)
         --build-arg WEBOS_NDK_ACCEPT_EULA=${WEBOS_NDK_ACCEPT_EULA:-}
         .
-    # Built once; rebuild with `docker rmi soup-flutter-webos` first.
+    # Built once, and only rebuilt when this check fails: after changing the
+    # Dockerfile, run the docker build above by hand (it reuses cached
+    # layers), or `docker rmi soup-flutter-webos` first. The soup-webos-*
+    # volumes (TV registration, SSH keys) survive either way.
     status:
       - docker image inspect soup-flutter-webos >/dev/null 2>&1
+      - docker run --rm soup-flutter-webos go version >/dev/null 2>&1
 
   v2:webos:volumes:
     internal: true
@@ -301,12 +305,34 @@ tasks:
         docker run --rm -u root
         -v soup-webos-dart-tool:/v/dart-tool -v soup-webos-pub-cache:/v/pub-cache
         -v soup-webos-config:/v/config -v soup-webos-ssh:/v/ssh
-        -v soup-webos-ares:/v/ares
+        -v soup-webos-ares:/v/ares -v soup-webos-go:/v/go
         soup-flutter-webos chown -R soup /v
+
+  # flutter-webOS doesn't run soup_tailscale's Android build hook; the
+  # soup_tailscale_webos plugin bundles this prebuilt library instead.
+  v2:webos:tailscale:
+    desc: Cross-compile libtailscale.so for webOS TVs (32-bit ARM) in the flutter-webOS container
+    deps: [v2:webos:volumes]
+    sources:
+      - packages/soup_tailscale/third_party/libtailscale/go.mod
+      - packages/soup_tailscale/third_party/libtailscale/go.sum
+      - packages/soup_tailscale/third_party/libtailscale/tailscale.*
+      - packages/soup_tailscale/native/*.go
+      - packages/soup_tailscale_webos/tool/build_libtailscale.sh
+    generates:
+      - packages/soup_tailscale_webos/webos/prebuilt/libtailscale.so
+    cmds:
+      - test -f packages/soup_tailscale/third_party/libtailscale/go.mod || task deps:submodules
+      - >-
+        docker run --rm
+        -v "$PWD":/soup
+        -v soup-webos-go:/home/soup/go
+        soup-flutter-webos
+        /soup/packages/soup_tailscale_webos/tool/build_libtailscale.sh
 
   v2:webos:build:
     desc: Build the Soup v2 webOS IPK in the flutter-webOS container; pass MODE=debug|profile|release
-    deps: [v2:webos:volumes]
+    deps: [v2:webos:volumes, v2:webos:tailscale]
     cmds:
       - test -f apps/android-v2/webos/pubspec.lock || cp apps/android-v2/pubspec.lock apps/android-v2/webos/pubspec.lock
       - >-
@@ -321,7 +347,7 @@ tasks:
 
   v2:webos:run:
     desc: Build, install and launch Soup v2 on a registered webOS TV; pass DEVICE=<id> and MODE=debug|profile|release
-    deps: [v2:webos:volumes]
+    deps: [v2:webos:volumes, v2:webos:tailscale]
     cmds:
       - >-
         docker run --rm -it --network host

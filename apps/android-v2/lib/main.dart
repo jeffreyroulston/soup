@@ -33,18 +33,15 @@ Future<void> main() async {
     runApp(MockApp(formFactor: formFactor, device: device));
     return;
   }
-  // libtailscale is only built for Android; webOS connects directly.
-  final TailscaleClient tailscale;
-  if (isWebos) {
-    tailscale = UnavailableTailscaleClient();
-  } else {
-    final supportDirectory = await getApplicationSupportDirectory();
-    const networkInterfaces = AndroidNetworkInterfaces();
-    tailscale = NativeTailscaleClient(
-      stateDirectory: '${supportDirectory.path}/tailscale',
-      networkInterfaces: networkInterfaces.getJson,
-    );
-  }
+  // webOS has no Android interface bridge; dart:io lists them instead.
+  final supportDirectory = await getApplicationSupportDirectory();
+  final TailscaleClient tailscale = NativeTailscaleClient(
+    stateDirectory: '${supportDirectory.path}/tailscale',
+    networkInterfaces: isWebos
+        ? ioNetworkInterfacesJson
+        : const AndroidNetworkInterfaces().getJson,
+    hostname: isWebos ? 'soup-webos' : 'soup-android',
+  );
   runApp(
     SoupApp(
       formFactor: formFactor,

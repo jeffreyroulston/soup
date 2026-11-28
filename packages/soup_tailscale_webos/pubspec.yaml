@@ -1,0 +1,21 @@
+name: soup_tailscale_webos
+description: "Bundles soup_tailscale's libtailscale.so into Soup's webOS IPK."
+version: 0.0.1
+publish_to: 'none'
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+# flutter-webOS never runs Dart build hooks, so soup_tailscale's native asset
+# doesn't reach the TV. This FFI plugin's CMake bundles a prebuilt library
+# (`task v2:webos:tailscale`) into the IPK's lib/ instead, where
+# soup_tailscale opens it by path. Other platforms ignore it.
+flutter:
+  plugin:
+    platforms:
+      webos:
+        ffiPlugin: true

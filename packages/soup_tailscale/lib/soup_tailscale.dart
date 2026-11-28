@@ -10,6 +10,7 @@ import 'package:soup_tailscale/src/datagrams.dart';
 import 'package:soup_tailscale/src/peers.dart';
 
 export 'src/datagrams.dart' show TailscaleDatagram, TailscaleDatagramSession;
+export 'src/io_network_interfaces.dart' show ioNetworkInterfacesJson;
 export 'src/peers.dart' show TailscalePeer;
 
 enum TailscaleConnectionPhase {
@@ -484,7 +485,7 @@ _NativeNode _startNativeNode({
     if (tailscaleSetLogsDirectory(value) != 0) {
       throw const TailscaleException(
         'tailscale_set_logs_directory',
-        'could not configure the Android log directory',
+        'could not configure the native log directory',
       );
     }
   });
@@ -492,7 +493,7 @@ _NativeNode _startNativeNode({
     if (tailscaleSetInterfaces(value) != 0) {
       throw const TailscaleException(
         'tailscale_set_interfaces',
-        'Android returned invalid network interface data',
+        'the app returned invalid network interface data',
       );
     }
   });
@@ -626,7 +627,9 @@ String _nativeError(int server) {
 
 String _friendlyError(Object error) {
   final value = error.toString();
-  if (value.contains('asset') || value.contains('symbol')) {
+  if (value.contains('asset') ||
+      value.contains('symbol') ||
+      value.contains('dynamic library')) {
     return 'The embedded Tailscale library could not be loaded.';
   }
   return redactNativeSecrets(value);

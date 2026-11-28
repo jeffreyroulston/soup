@@ -45,8 +45,12 @@ holds the app id, title and icons.
 What differs on webOS (`lib/src/platform.dart`):
 
 - Always the TV layout.
-- No embedded Tailscale (libtailscale is only built for Android), so sign-in
-  connects directly to Jellyfin and the Tailscale options are hidden.
+- Embedded Tailscale works as on Android, but flutter-webOS doesn't run Dart
+  build hooks: `task v2:webos:tailscale` (run by `v2:webos:build` and
+  `v2:webos:run`) cross-compiles `libtailscale.so` with Go and the webOS NDK,
+  and the `packages/soup_tailscale_webos` plugin bundles it into the IPK's
+  `lib/`, where `soup_tailscale` opens it by path. Network interfaces come
+  from Go's own netlink list, or `dart:io` if the sandbox blocks that.
 - The window claims the remote's Back key (`_WEBOS_ACCESS_POLICY_KEYS_BACK`;
   otherwise webOS closes the app), and it is replayed as Android's system back.
 - Video plays on a hardware plane beneath Flutter (`"transparent": true` in

@@ -19,7 +19,9 @@ import (
 	"tailscale.com/net/netmon"
 )
 
-var soupAndroidInterfaces struct {
+// Network interfaces as the app sees them, pushed from Dart because the
+// platform can hide them from Go (Android blocks netlink for apps).
+var soupInterfaces struct {
 	sync.RWMutex
 	value []netmon.Interface
 }
@@ -52,12 +54,12 @@ type soupInterfaceJSON struct {
 	Addrs     []soupAddressJSON `json:"addrs"`
 }
 
-func init() {
-	netmon.RegisterInterfaceGetter(func() ([]netmon.Interface, error) {
-		soupAndroidInterfaces.RLock()
-		defer soupAndroidInterfaces.RUnlock()
-		return slices.Clone(soupAndroidInterfaces.value), nil
-	})
+// soupPushedInterfaces returns the list the app last passed to
+// SoupSetInterfaces. Each OS file decides whether netmon uses it.
+func soupPushedInterfaces() ([]netmon.Interface, error) {
+	soupInterfaces.RLock()
+	defer soupInterfaces.RUnlock()
+	return slices.Clone(soupInterfaces.value), nil
 }
 
 //export SoupSetInterfaces
@@ -117,8 +119,8 @@ func SoupSetInterfaces(payload *C.char) C.int {
 		}
 		output = append(output, iface)
 	}
-	soupAndroidInterfaces.Lock()
-	soupAndroidInterfaces.value = output
-	soupAndroidInterfaces.Unlock()
+	soupInterfaces.Lock()
+	soupInterfaces.value = output
+	soupInterfaces.Unlock()
 	return 0
 }
